@@ -18,11 +18,26 @@ const h12 = (h: number) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "
 
 const Chip = ({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: React.ReactNode; disabled?: boolean }) => (
   <button type="button" onClick={onClick} disabled={disabled} aria-pressed={on}
-    className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition disabled:opacity-40 ${on ? "bg-brand text-white" : "bg-surface-2 text-foreground hover:bg-surface-2/70"}`}>{children}</button>
+    className={`rounded-full px-2.5 py-1 text-xs font-semibold transition disabled:opacity-40 ${on ? "bg-brand text-white" : "bg-surface-2 text-foreground hover:bg-surface-2/70"}`}>{children}</button>
+);
+// one choice in the options card: equal-width tiles, so Players and Hours line up
+const Tile = ({ on, onClick, title, sub }: { on: boolean; onClick: () => void; title: string; sub: string }) => (
+  <button type="button" onClick={onClick} aria-pressed={on}
+    className={`flex min-w-0 flex-col items-center justify-center rounded-xl border px-1.5 py-1.5 text-center transition ${on ? "border-brand bg-brand text-white shadow-md" : "border-line bg-surface hover:border-brand"}`}>
+    <span className="text-sm font-bold leading-tight">{title}</span>
+    <span className={`text-[11px] font-medium leading-tight ${on ? "text-white/80" : "text-muted"}`}>{sub}</span>
+  </button>
+);
+// a labelled line of the options card
+const Row = ({ n, title, children }: { n: number; title: string; children: React.ReactNode }) => (
+  <div className="space-y-1.5 px-3 py-2.5 sm:flex sm:items-center sm:gap-3 sm:space-y-0">
+    <p className="flex shrink-0 items-center gap-2 text-xs font-bold sm:w-24"><span className="grid h-5 w-5 place-items-center rounded-full bg-brand/10 text-[10px] font-bold text-brand">{n}</span>{title}</p>
+    <div className="min-w-0 flex-1">{children}</div>
+  </div>
 );
 const Step = ({ n, title, children }: { n: number; title: string; children: React.ReactNode }) => (
-  <div className="space-y-1.5 sm:flex sm:items-start sm:gap-3 sm:space-y-0">
-    <p className="flex shrink-0 items-center gap-2 text-sm font-semibold sm:w-28 sm:pt-1"><span className="grid h-5 w-5 place-items-center rounded-full bg-brand/10 text-[11px] font-bold text-brand">{n}</span>{title}</p>
+  <div className="space-y-1 sm:flex sm:items-start sm:gap-2 sm:space-y-0">
+    <p className="flex shrink-0 items-center gap-2 text-xs font-semibold sm:w-24 sm:pt-1"><span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-brand/10 text-[10px] font-bold text-brand">{n}</span>{title}</p>
     <div className="min-w-0 flex-1 space-y-2">
     {children}
     </div>
@@ -78,7 +93,7 @@ export default function StaffBooking({ date, day, onBooked, dateControl }: { dat
   const taken = new Set<number>();
   for (const s of day?.items ?? []) if (s.consoleId === consoleId && s.status !== "cancelled") for (let h = s.startHour; h < s.startHour + s.hours; h++) taken.add(h);
   const starts = Array.from({ length: CLOSE - OPEN }, (_, i) => OPEN + i).filter((h) => h + hours <= CLOSE);
-  const free = (h: number) => !Array.from({ length: hours }, (_, i) => h + i).some((x) => taken.has(x)) && (date !== todayKey() || h > nowHour);
+  const free = (h: number) => h + hours <= CLOSE && !Array.from({ length: hours }, (_, i) => h + i).some((x) => taken.has(x)) && (date !== todayKey() || h > nowHour);
   const phoneOk = phone === "" || /^9\d{9}$/.test(phone);
   const ready = startHour !== null && free(startHour) && name.trim().length >= 2 && phoneOk && !!consoleId && !!game;
 
@@ -103,13 +118,13 @@ export default function StaffBooking({ date, day, onBooked, dateControl }: { dat
   if (!cat) return <p className="rounded-2xl bg-surface p-4 text-center text-sm text-muted shadow-sm">{error || "Loading Gamezone…"}</p>;
 
   return (
-    <section aria-label="Book a Gamezone session" className="space-y-3 rounded-2xl bg-surface p-4 shadow-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 items-center gap-3 sm:flex-1">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"><Gamepad2 size={20} /></span>
+    <section aria-label="Book a Gamezone session" className="space-y-2 rounded-2xl bg-surface p-3 shadow-sm">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-2 sm:flex-1">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"><Gamepad2 size={16} /></span>
           <div className="min-w-0">
-            <h2 className="font-bold">Book a Gamezone session</h2>
-            <p className="text-xs text-muted">For someone at the desk or on the phone. Only free start times are shown.</p>
+            <h2 className="text-sm font-bold leading-tight">Book a Gamezone session</h2>
+            <p className="text-[11px] text-muted">For someone at the desk or on the phone. Only free start times are shown.</p>
           </div>
         </div>
         {dateControl && <div className="sm:ml-auto sm:shrink-0">{dateControl}</div>}
@@ -119,38 +134,49 @@ export default function StaffBooking({ date, day, onBooked, dateControl }: { dat
         <p role="status" className="flex items-center gap-2 rounded-xl bg-brand/10 p-3 text-sm font-semibold text-brand"><Check size={16} /> Booked · <span className="font-mono">{done.code}</span> · {rs(done.total)}</p>
       )}
 
-      {pickConsole && (
-        <Step n={1} title="Console">
-          <div className="flex flex-wrap gap-1.5">{consoles.map((c) => <Chip key={c.id} on={consoleId === c.id} onClick={() => { setConsoleId(c.id); setStartHour(null); }}>{c.name}</Chip>)}</div>
-        </Step>
-      )}
-      <Step n={2 - skip} title="Game">
-        <div className="flex flex-wrap gap-1.5">{games.map((g) => <Chip key={g.id} on={game === g.name} onClick={() => setGame(g.name)}>{g.name}</Chip>)}</div>
-      </Step>
-      <Step n={3 - skip} title="Players">
-        <div className="flex flex-wrap gap-1.5">{plans.map((p) => <Chip key={p.players} on={players === p.players} onClick={() => setPlayers(p.players)}>{p.label} · {rs(p.ratePerPersonHour)} each</Chip>)}</div>
-      </Step>
-      <Step n={4 - skip} title="Hours">
-        <div className="flex flex-wrap gap-1.5">{[1, 2, 3, 4].map((n) => <Chip key={n} on={hours === n} onClick={() => { setHours(n); setStartHour(null); }}>{n} {n === 1 ? "hour" : "hours"}</Chip>)}</div>
-      </Step>
-      <Step n={5 - skip} title="Start time">
-        {!day ? <p className="text-sm text-muted">Loading free times…</p> : !starts.some(free) ? <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">No free {hours === 1 ? "hour" : `${hours}-hour time`} on this date for this console. Pick another day{hours > 1 ? " or fewer hours" : ""}.</p> : (
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {starts.filter((h) => free(h) || (startHour !== null && h > startHour && h < startHour + hours)).map((h) => { // only free times, plus the later hours of the chosen session
+      <div className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+        {pickConsole && (
+          <Row n={1} title="Console">
+            <div className="flex flex-wrap gap-1.5">{consoles.map((c) => <Chip key={c.id} on={consoleId === c.id} onClick={() => { setConsoleId(c.id); setStartHour(null); }}>{c.name}</Chip>)}</div>
+          </Row>
+        )}
+        <Row n={2 - skip} title="Game">
+          <div className="flex flex-wrap gap-1.5">{games.map((g) => <Chip key={g.id} on={game === g.name} onClick={() => setGame(g.name)}>{g.name}</Chip>)}</div>
+        </Row>
+        <div className="divide-y divide-line xl:grid xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+          <Row n={3 - skip} title="Players">
+            <div className="grid grid-cols-3 gap-1.5">{plans.map((p) => <Tile key={p.players} on={players === p.players} onClick={() => setPlayers(p.players)} title={p.label} sub={`${rs(p.ratePerPersonHour)} each`} />)}</div>
+          </Row>
+          <Row n={4 - skip} title="Hours">
+            <div className="grid grid-cols-4 gap-1.5">{[1, 2, 3, 4].map((n) => <Tile key={n} on={hours === n} onClick={() => { setHours(n); setStartHour(null); }} title={`${n} h`} sub={rs(rate * players * n)} />)}</div>
+          </Row>
+        </div>
+      </div>
+      <div className="!mt-3 space-y-2.5 rounded-xl border border-line bg-surface-2/60 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-xs font-semibold"><span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-brand text-[10px] font-bold text-white">{5 - skip}</span>Start time</p>
+          {day && starts.some(free) && <p className="text-[11px] font-medium text-muted">{starts.filter(free).length} start {starts.filter(free).length === 1 ? "time" : "times"} · {rs(total)} for {hours} {hours === 1 ? "hour" : "hours"}</p>}
+        </div>
+        {!day ? <p className="text-sm text-muted">Loading free times…</p> : !starts.some(free) ? <p className="rounded-lg bg-surface p-3 text-sm text-muted">No free {hours === 1 ? "hour" : `${hours}-hour time`} on this date for this console. Pick another day{hours > 1 ? " or fewer hours" : ""}.</p> : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
+            {Array.from({ length: CLOSE - OPEN }, (_, i) => OPEN + i).filter((h) => free(h) || (startHour !== null && h > startHour && h < startHour + hours)).map((h) => { // only free times, plus the later hours of the chosen session
               const ok = free(h);
               const on = startHour === h;
               const part = startHour !== null && h > startHour && h < startHour + hours; // the later hours of the chosen session
               return (
                 <button key={h} type="button" disabled={!ok} onClick={() => setStartHour(h)} aria-pressed={on}
-                  className={`rounded-xl border px-3 py-1.5 text-left transition ${on || part ? "border-brand bg-brand text-white" : ok ? "border-line bg-surface hover:border-brand" : "border-line bg-surface-2 opacity-60"}`}>
-                  <span className="block text-[13px] font-semibold leading-tight">{h12(h)}</span>
-                  <span className={`text-[11px] ${on || part ? "text-white/80" : ok ? "text-emerald-600" : "text-muted"}`}>{part ? "In your session" : ok ? `Available · ${rs(total)}` : "Booked"}</span>
+                  className={`flex flex-col items-center gap-0.5 rounded-lg border px-2 py-2 text-center transition ${on || part ? "border-brand bg-brand text-white shadow-md" : ok ? "border-line bg-surface hover:-translate-y-0.5 hover:border-brand hover:shadow-md" : "border-line bg-surface-2 opacity-60"}`}>
+                  <span className="whitespace-nowrap text-sm font-bold leading-tight">{h12(h)}</span>
+                  <span className={`flex items-center gap-1 whitespace-nowrap text-[11px] font-medium ${on || part ? "text-white/80" : ok ? "text-emerald-600" : "text-muted"}`}>
+                    {ok && !on && !part && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />}
+                    {part ? "In your session" : on ? "Selected" : ok ? `Till ${h12(h + hours)}` : "Booked"}
+                  </span>
                 </button>
               );
             })}
           </div>
         )}
-      </Step>
+      </div>
 
       {startHour !== null && (
         <Step n={6 - skip} title="Customer">

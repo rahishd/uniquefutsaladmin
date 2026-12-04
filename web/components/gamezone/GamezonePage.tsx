@@ -209,14 +209,14 @@ function DayBoard() {
     <div className="space-y-4">
       <SirenBar ringing={siren.ringing} silence={siren.silence} />
       <StaffBooking date={date} day={day} onBooked={reload} dateControl={
-        <div className="flex items-center justify-between gap-1 rounded-xl bg-surface-2 p-1">
-          <button onClick={() => go(shiftDate(date, -1))} aria-label="Previous day" className="rounded-lg p-1.5 hover:bg-surface"><ChevronLeft size={16} /></button>
-          <label className="flex items-center gap-1.5 text-sm font-semibold">
+        <div className="flex items-center justify-between gap-1 rounded-lg bg-surface-2 p-0.5">
+          <button onClick={() => go(shiftDate(date, -1))} aria-label="Previous day" className="rounded-lg p-1 hover:bg-surface"><ChevronLeft size={16} /></button>
+          <label className="flex items-center gap-1.5 text-xs font-semibold">
             <CalendarDays size={14} className="text-muted" />
             <input type="date" value={date} onChange={(e) => e.target.value && go(e.target.value)} aria-label="Day" className="bg-transparent text-center outline-none" />
             {date === todayKey() && <Badge tone="bg-brand/15 text-brand">Today</Badge>}
           </label>
-          <button onClick={() => go(shiftDate(date, 1))} aria-label="Next day" className="rounded-lg p-1.5 hover:bg-surface"><ChevronRight size={16} /></button>
+          <button onClick={() => go(shiftDate(date, 1))} aria-label="Next day" className="rounded-lg p-1 hover:bg-surface"><ChevronRight size={16} /></button>
         </div>
       } />
 
