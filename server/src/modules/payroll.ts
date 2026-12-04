@@ -2,6 +2,8 @@
 //   - A salary applies from a month on (the latest one set at or before a month is that month's salary), so changing it never rewrites the past.
 //   - Money can be paid any amount, any time. It counts toward a payroll month (the month being looked at).
 //   - Whatever is left unpaid carries over: previous dues = every earlier month's salary minus everything paid for earlier months.
+// Tournament hosts (role "organizer") are sign-in accounts for the Host app, not employees: they are left out and cannot be given a salary.
+// One who already has a salary or a payment on record stays visible, so no money history disappears.
 // Seeing it needs payroll.view; setting a salary, paying and undoing a payment need payroll.manage. Every change is written to the audit log.
 import { Router } from "express";
 import { z } from "zod";
@@ -44,13 +46,16 @@ export function figures(salaries: Money[], payments: Money[], month: string) {
   return { salary, previousDues, paid: r2(paid), remaining: r2((salary ?? 0) + previousDues - paid) };
 }
 
+const HOST = "organizer";
+const NOT_PAID_STAFF = "This is a tournament host login, not a staff member, so it has no salary.";
+
 const moneyRows = (rows: { month: string; amount: { toString(): string } }[]): Money[] => rows.map((r) => ({ month: r.month, amount: num(r.amount) }));
 
 payrollRouter.get("/", requirePermission("payroll.view"), handler(async (req, res) => {
   const month = req.query.month ? parse(monthParam, req.query.month) : thisMonth();
   const [salaries, payments, staff] = await Promise.all([prisma.staffSalary.findMany(), prisma.staffPayment.findMany(), prisma.staffUser.findMany({ orderBy: [{ createdAt: "asc" }] })]);
   const withRecords = new Set([...salaries.map((s) => s.staffId), ...payments.map((p) => p.staffId)]);
-  const rows = staff.filter((s) => s.isActive || withRecords.has(s.id)).map((s) => {
+  const rows = staff.filter((s) => withRecords.has(s.id) || (s.isActive && s.role !== HOST)).map((s) => {
     const f = figures(moneyRows(salaries.filter((x) => x.staffId === s.id)), moneyRows(payments.filter((x) => x.staffId === s.id)), month);
     return { staffId: s.id, name: s.name, email: s.email, role: s.role, isActive: s.isActive, ...f };
   });
@@ -66,8 +71,9 @@ payrollRouter.get("/", requirePermission("payroll.view"), handler(async (req, re
 // set a salary from a month on (the month being looked at); setting it again for the same month replaces it
 payrollRouter.put("/staff/:id/salary", requirePermission("payroll.manage"), handler(async (req, res) => {
   const b = parse(z.object({ amount: money, month: monthParam }), req.body);
-  const person = await prisma.staffUser.findUnique({ where: { id: param(req, "id") }, select: { id: true, name: true } });
+  const person = await prisma.staffUser.findUnique({ where: { id: param(req, "id") }, select: { id: true, name: true, role: true } });
   if (!person) throw new AppError(404, "Staff member not found");
+  if (person.role === HOST && b.amount > 0) throw new AppError(409, NOT_PAID_STAFF);
   const data = { amount: b.amount, setById: req.staff!.id, setByName: req.staff!.name };
   const row = await prisma.staffSalary.upsert({ where: { staffId_month: { staffId: person.id, month: b.month } }, update: data, create: { staffId: person.id, month: b.month, ...data } });
   await audit(req, "salary-set", "payroll", person.id, { name: person.name, from: b.month, amount: b.amount });
@@ -78,8 +84,9 @@ payrollRouter.put("/staff/:id/salary", requirePermission("payroll.manage"), hand
 payrollRouter.post("/staff/:id/pay", requirePermission("payroll.manage"), handler(async (req, res) => {
   const b = parse(z.object({ amount: money.refine((n) => n > 0, "Enter an amount"), month: monthParam, note: z.string().trim().max(200).nullish() }), req.body);
   if (b.month > thisMonth()) throw new AppError(400, "Pay toward this month or an earlier one");
-  const person = await prisma.staffUser.findUnique({ where: { id: param(req, "id") }, select: { id: true, name: true } });
+  const person = await prisma.staffUser.findUnique({ where: { id: param(req, "id") }, select: { id: true, name: true, role: true } });
   if (!person) throw new AppError(404, "Staff member not found");
+  if (person.role === HOST && !(await prisma.staffSalary.count({ where: { staffId: person.id } })) && !(await prisma.staffPayment.count({ where: { staffId: person.id } }))) throw new AppError(409, NOT_PAID_STAFF);
   const row = await prisma.staffPayment.create({ data: { staffId: person.id, month: b.month, amount: b.amount, note: b.note || null, paidById: req.staff!.id, paidByName: req.staff!.name } });
   await audit(req, "pay", "payroll", person.id, { name: person.name, month: b.month, amount: b.amount });
   send(res, { id: row.id }, "Payment saved", 201);

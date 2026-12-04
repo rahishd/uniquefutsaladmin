@@ -25,6 +25,14 @@ describe("Reminders", () => {
     assert.equal((await api.post("/reminders", owner.auth, body({ forStaffId: "nobody" }))).status, 400);
   });
 
+  it("tournament hosts are not offered as someone to remind", async () => {
+    const owner = await staff("owner");
+    const host = await prisma.staffUser.create({ data: { email: "9812345678", name: "Host", role: "organizer", passwordHash: "x" } });
+    const names = (await api.get("/reminders/staff", owner.auth)).body.data.map((x: { id: string }) => x.id);
+    assert.deepEqual(names, [owner.id]);
+    assert.equal((await api.post("/reminders", owner.auth, body({ forStaffId: host.id }))).status, 400);
+  });
+
   it("a due reminder pops up for the person it is for, and for everyone when it is for all", async () => {
     const owner = await staff("owner");
     const a = await staff("staff", "a@test.np");

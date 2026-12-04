@@ -60,8 +60,9 @@ const canAct = (r: Reminder, staff: { id: string; permissions: string[] }) =>
 
 async function checkAudience(forStaffId: string | null | undefined) {
   if (!forStaffId) return null;
-  const s = await prisma.staffUser.findUnique({ where: { id: forStaffId }, select: { isActive: true } });
-  if (!s || !s.isActive) throw new AppError(400, "That staff member is not available");
+  const s = await prisma.staffUser.findUnique({ where: { id: forStaffId }, select: { isActive: true, role: true } });
+  // a tournament host signs in to the Host app only, so a portal reminder would never reach them
+  if (!s || !s.isActive || s.role === "organizer") throw new AppError(400, "That staff member is not available");
   return forStaffId;
 }
 
@@ -79,7 +80,7 @@ remindersRouter.get("/due", handler(async (req, res) => {
 
 // Who a reminder can be for (names only), for the picker on the page
 remindersRouter.get("/staff", requirePermission("reminders.manage"), handler(async (_req, res) => {
-  send(res, await prisma.staffUser.findMany({ where: { isActive: true }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }));
+  send(res, await prisma.staffUser.findMany({ where: { isActive: true, role: { not: "organizer" } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }));
 }));
 
 remindersRouter.get("/", handler(async (req, res) => {
@@ -172,7 +173,7 @@ export async function pushDueReminders(now = new Date()): Promise<number> {
     let targets: string[];
     if (r.forStaffId) targets = withPhone.has(r.forStaffId) ? [r.forStaffId] : [];
     else {
-      const active = await prisma.staffUser.findMany({ where: { id: { in: [...withPhone] }, isActive: true }, select: { id: true } });
+      const active = await prisma.staffUser.findMany({ where: { id: { in: [...withPhone] }, isActive: true, role: { not: "organizer" } }, select: { id: true } });
       targets = active.map((a) => a.id);
     }
     for (const id of targets) sent += await pushToStaff(id, { title: `Reminder: ${r.title}`, body: r.note || "It is time.", href: "/reminders", tag: `reminder-${r.id}`, urgent: true });

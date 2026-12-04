@@ -30,4 +30,4 @@ export const shiftMonth = (m: string, by: number) => {
   const d = new Date(Date.UTC(y, mo - 1 + by, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
-export const roleLabel = (r: string) => (r === "owner" ? "Owner" : r === "admin" ? "Admin" : "Staff");
+export const roleLabel = (r: string) => (r === "owner" ? "Owner" : r === "admin" ? "Admin" : r === "organizer" ? "Tournament host" : "Staff");

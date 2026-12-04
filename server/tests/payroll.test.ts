@@ -62,6 +62,23 @@ describe("Payroll page: the API", () => {
     assert.ok((await prisma.adminAuditLog.count({ where: { entity: "payroll" } })) >= 3, "every change is in the audit log");
   });
 
+  it("leaves tournament hosts out: they are sign-in accounts, not employees", async () => {
+    const owner = await staff("owner");
+    const host = await prisma.staffUser.create({ data: { email: "9812345678", name: "Host", role: "organizer", passwordHash: "x" } });
+    const month = todayKey().slice(0, 7);
+    const ids = async () => (await api.get(`/payroll?month=${month}`, owner.auth)).body.data.rows.map((r: { staffId: string }) => r.staffId);
+
+    assert.deepEqual(await ids(), [owner.id]);
+    assert.equal((await api.put(`/payroll/staff/${host.id}/salary`, owner.auth, { amount: 9000, month })).status, 409);
+    assert.equal((await api.post(`/payroll/staff/${host.id}/pay`, owner.auth, { amount: 100, month })).status, 409);
+
+    // one who already has money on record stays visible, can be settled, and the salary can be stopped
+    await prisma.staffSalary.create({ data: { staffId: host.id, month, amount: 500, setById: owner.id, setByName: "Owner" } });
+    assert.ok((await ids()).includes(host.id));
+    assert.equal((await api.post(`/payroll/staff/${host.id}/pay`, owner.auth, { amount: 500, month })).status, 201);
+    assert.equal((await api.put(`/payroll/staff/${host.id}/salary`, owner.auth, { amount: 0, month })).status, 200);
+  });
+
   it("refuses a future month, a bad amount and anyone without the permission", async () => {
     const owner = await staff("owner");
     const other = await staff("staff", "roshni@test.np");
